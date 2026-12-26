@@ -1,8 +1,10 @@
 """Runs the service in-process and talks to it over HTTP."""
 
 import asyncio
+import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from typing import Any
 
 import httpx
 
@@ -60,6 +62,7 @@ class Service:
     async def post(
         self, body: object, *, client: str | None = CLIENT, key: str | None = None
     ) -> httpx.Response:
+        """Send `body` as JSON, or as it is if it is `bytes`; a header given as None is left out."""
         # Bytes, so that tests can send header values httpx would refuse to encode.
         headers = [
             (name.encode(), value.encode("latin-1"))
@@ -67,11 +70,15 @@ class Service:
             if value is not None
         ]
         async with asyncio.timeout(WAIT):
+            if isinstance(body, bytes):
+                return await self._http.post(BATCHES_PATH, content=body, headers=headers)
             return await self._http.post(BATCHES_PATH, json=body, headers=headers)
 
     async def post_batch(
         self, *txs: TxBody, client: str = CLIENT, key: str | None = None
     ) -> httpx.Response:
+        """Submit under `key`, or under a new key of its own if the test does not care."""
+        key = uuid.uuid4().hex if key is None else key
         return await self.post({"transactions": list(txs)}, client=client, key=key)
 
     async def submit(
@@ -87,6 +94,13 @@ class Service:
         headers = {} if client is None else {CLIENT_ID_HEADER: client}
         async with asyncio.timeout(WAIT):
             return await self._http.get(f"{BATCHES_PATH}/{job_id}", params=params, headers=headers)
+
+    async def openapi(self) -> dict[str, Any]:
+        async with asyncio.timeout(WAIT):
+            response = await self._http.get("/openapi.json")
+        assert response.status_code == 200, response.text
+        document: dict[str, Any] = response.json()
+        return document
 
     async def status(
         self, job_id: str, *, client: str = CLIENT, **params: str | int
