@@ -9,7 +9,8 @@ real latency and concurrency limit, and a real database, will decide.
 ## Summary
 
 - A 10,000-transaction batch is accepted in about 0.1 s.
-- Filing runs at 85-95% of the maximum the partner limit allows, and the limit was never exceeded.
+- With a healthy partner, filing runs at 85-97% of the maximum the partner limit allows (73% when 20% of calls
+  fail). The limit was never exceeded.
 - No transaction was filed twice, with duplicate submissions or with an unstable partner.
 - The test suite passed 10 times out of 10.
 
