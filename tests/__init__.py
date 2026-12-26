@@ -1,1 +1,1 @@
-"""Black-box tests against `docs/contracts/00-tax-calc-in-batch.md`."""
+"""Black-box tests of the service: over HTTP and through the public ports and adapters."""

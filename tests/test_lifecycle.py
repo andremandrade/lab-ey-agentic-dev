@@ -1,4 +1,4 @@
-"""P8 startup and shutdown, and the wiring of the default app."""
+"""Startup and shutdown, and the wiring of the default app."""
 
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -38,8 +38,8 @@ async def stored_job(repository: InMemoryJobRepository, *ids: str) -> str:
     return job.job_id
 
 
-async def test_p8_startup_resumes_incomplete_jobs() -> None:
-    """P8: queued and half-done jobs finish; recorded outcomes are kept and not redone."""
+async def test_startup_resumes_incomplete_jobs() -> None:
+    """Queued and half-done jobs finish; recorded outcomes are kept and not redone."""
     repository = InMemoryJobRepository()
     half_done = await stored_job(repository, "a1", "a2", "a3")
     await repository.mark_processing(half_done)
@@ -59,8 +59,8 @@ async def test_p8_startup_resumes_incomplete_jobs() -> None:
     assert (kept.partner_reference, kept.attempts) == ("EARLIER", 2)
 
 
-async def test_p8_resumed_transactions_already_in_the_ledger_are_not_filed_again() -> None:
-    """P8, P2: a crash between the ledger and the outcome costs no second filing."""
+async def test_resumed_transactions_already_in_the_ledger_are_not_filed_again() -> None:
+    """A crash between the ledger and the outcome costs no second filing."""
     repository, ledger = InMemoryJobRepository(), InMemoryFilingLedger()
     job_id = await stored_job(repository, "t1")
     job = await repository.get(job_id)
@@ -77,8 +77,8 @@ async def test_p8_resumed_transactions_already_in_the_ledger_are_not_filed_again
     assert partner.calls == []
 
 
-async def test_p8_resumed_transactions_count_towards_capacity() -> None:
-    """P8, H3: only the unfinished ones count, and more than the limit is no startup error."""
+async def test_resumed_transactions_count_towards_capacity() -> None:
+    """Only the unfinished ones count, and more than the limit is no startup error."""
     repository = InMemoryJobRepository()
     job_id = await stored_job(repository, "t1", "t2", "t3")
     await repository.record_outcome(
@@ -109,10 +109,10 @@ async def test_p8_resumed_transactions_count_towards_capacity() -> None:
     ],
     ids=["in a call", "in backoff", "in a pause", "with open circuit"],
 )
-async def test_p8_shutdown_is_prompt_and_a_restart_finishes_the_job(
+async def test_shutdown_is_prompt_and_a_restart_finishes_the_job(
     step: Step, overrides: dict[str, float]
 ) -> None:
-    """P8: unfinished work stays pending, whatever it was waiting for (`running` has a timeout)."""
+    """Unfinished work stays pending, whatever it was waiting for (`running` has a timeout)."""
     repository, ledger = InMemoryJobRepository(), InMemoryFilingLedger()
     partner = FakePartner()
     partner.script("t1", step)
@@ -134,8 +134,8 @@ async def test_p8_shutdown_is_prompt_and_a_restart_finishes_the_job(
     assert len({call.filing_key for call in partner.calls}) == 1
 
 
-async def test_p8_shutdown_keeps_finished_transactions() -> None:
-    """P8: what was done before the shutdown is not done again after the restart."""
+async def test_shutdown_keeps_finished_transactions() -> None:
+    """What was done before the shutdown is not done again after the restart."""
     repository, ledger = InMemoryJobRepository(), InMemoryFilingLedger()
     partner = FakePartner()
     partner.script("slow", hang())

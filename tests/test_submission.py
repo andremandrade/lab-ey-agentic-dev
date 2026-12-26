@@ -1,4 +1,4 @@
-"""H1 submission, H2 idempotency, H3 backpressure."""
+"""Submission, idempotency and backpressure."""
 
 import asyncio
 from typing import Any
@@ -17,11 +17,11 @@ from tax_filing.contracts.domain import JobStatus
 from tests.fakes import WAIT, FakePartner, block, hang, reject, unavailable
 from tests.support import error_code, running, settings, settle, tx
 
-# --- H1 -------------------------------------------------------------------------------------
+# --- Submission -----------------------------------------------------------------------------
 
 
-async def test_h1_accepts_without_waiting_for_the_partner() -> None:
-    """H1: 202 while the partner has not answered a single call."""
+async def test_accepts_without_waiting_for_the_partner() -> None:
+    """202 while the partner has not answered a single call."""
     partner = FakePartner(default=hang())
     async with running(partner) as service:
         response = await service.post_batch(tx("t1"), tx("t2"))
@@ -67,8 +67,8 @@ INVALID_BODIES: dict[str, object] = {
 
 
 @pytest.mark.parametrize("body", INVALID_BODIES.values(), ids=INVALID_BODIES.keys())
-async def test_h1_schema_violation_rejects_the_whole_batch(body: object) -> None:
-    """H1: 422, and nothing is stored or filed, not even the valid transactions."""
+async def test_schema_violation_rejects_the_whole_batch(body: object) -> None:
+    """422, and nothing is stored or filed, not even the valid transactions."""
     partner = FakePartner()
     repository = InMemoryJobRepository()
     async with running(partner, repository=repository) as service:
@@ -85,8 +85,8 @@ async def test_h1_schema_violation_rejects_the_whole_batch(body: object) -> None
     assert partner.called_ids == ["sentinel"]
 
 
-async def test_h1_accepts_the_largest_batch() -> None:
-    """H1: exactly MAX_BATCH_SIZE transactions is still valid."""
+async def test_accepts_the_largest_batch() -> None:
+    """Exactly MAX_BATCH_SIZE transactions is still valid."""
     async with running(FakePartner(default=hang())) as service:
         job = await service.submit(*(tx(f"t{i}") for i in range(MAX_BATCH_SIZE)))
         assert job.total_transactions == MAX_BATCH_SIZE
@@ -112,7 +112,7 @@ async def test_client_id_accepts_the_documented_alphabet(client: str) -> None:
         assert (await service.run(tx("t1"), client=client)).status is JobStatus.COMPLETED
 
 
-# --- H2 -------------------------------------------------------------------------------------
+# --- Idempotency ----------------------------------------------------------------------------
 
 
 MISSING_KEY_REQUESTS: dict[str, tuple[object, str | None]] = {
@@ -128,8 +128,8 @@ MISSING_KEY_REQUESTS: dict[str, tuple[object, str | None]] = {
 @pytest.mark.parametrize(
     ("body", "client"), MISSING_KEY_REQUESTS.values(), ids=MISSING_KEY_REQUESTS.keys()
 )
-async def test_h2_missing_key_is_a_bad_request(body: object, client: str | None) -> None:
-    """H2: 400 whatever else is wrong with the request, and nothing is stored or filed."""
+async def test_missing_key_is_a_bad_request(body: object, client: str | None) -> None:
+    """400 whatever else is wrong with the request, and nothing is stored or filed."""
     partner = FakePartner()
     repository = InMemoryJobRepository()
     async with running(partner, repository=repository) as service:
@@ -144,8 +144,8 @@ async def test_h2_missing_key_is_a_bad_request(body: object, client: str | None)
     assert partner.called_ids == ["sentinel"]
 
 
-async def test_h2_missing_key_is_a_bad_request_at_full_capacity() -> None:
-    """H2: 400, not 503: waiting would not help this client."""
+async def test_missing_key_is_a_bad_request_at_full_capacity() -> None:
+    """400, not 503: waiting would not help this client."""
     async with running(
         FakePartner(default=hang()), settings(max_pending_transactions=1)
     ) as service:
@@ -154,8 +154,8 @@ async def test_h2_missing_key_is_a_bad_request_at_full_capacity() -> None:
         assert response.status_code == 400
 
 
-async def test_h2_openapi_documents_the_required_key() -> None:
-    """H2: the generated documentation marks the header as required."""
+async def test_openapi_documents_the_required_key() -> None:
+    """The generated documentation marks the header as required."""
     async with running(FakePartner()) as service:
         operation = (await service.openapi())["paths"][BATCHES_PATH]["post"]
 
@@ -168,8 +168,8 @@ async def test_h2_openapi_documents_the_required_key() -> None:
     assert header["required"] is True
 
 
-async def test_h2_openapi_documents_the_missing_key_response() -> None:
-    """H2: the 400 is documented, with the body it really has."""
+async def test_openapi_documents_the_missing_key_response() -> None:
+    """The 400 is documented, with the body it really has."""
     async with running(FakePartner()) as service:
         operation = (await service.openapi())["paths"][BATCHES_PATH]["post"]
 
@@ -177,8 +177,8 @@ async def test_h2_openapi_documents_the_missing_key_response() -> None:
     assert schema == {"$ref": "#/components/schemas/ErrorResponse"}
 
 
-async def test_h2_replay_returns_the_original_job() -> None:
-    """H2: an identical resend is the same job and is not filed again."""
+async def test_replay_returns_the_original_job() -> None:
+    """An identical resend is the same job and is not filed again."""
     partner = FakePartner()
     async with running(partner) as service:
         first = await service.post_batch(tx("t1"), tx("t2"), key="k")
@@ -198,8 +198,8 @@ async def test_h2_replay_returns_the_original_job() -> None:
     assert sorted(partner.called_ids) == ["t1", "t2"]
 
 
-async def test_h2_content_identity_ignores_order_and_amount_spelling() -> None:
-    """H2: reordered transactions and "10.5" for "10.50" are the same content."""
+async def test_content_identity_ignores_order_and_amount_spelling() -> None:
+    """Reordered transactions and "10.5" for "10.50" are the same content."""
     async with running(FakePartner()) as service:
         first = await service.submit(tx("t1", "10.50"), tx("t2", "7.00"), key="k")
         second = await service.post_batch(tx("t2", "7"), tx("t1", "10.5"), key="k")
@@ -219,8 +219,8 @@ DIFFERENT_CONTENT = {
 
 
 @pytest.mark.parametrize("changed", DIFFERENT_CONTENT.values(), ids=DIFFERENT_CONTENT.keys())
-async def test_h2_same_key_different_content_conflicts(changed: list[dict[str, str]]) -> None:
-    """H2: 409, the original job is untouched and nothing new is filed."""
+async def test_same_key_different_content_conflicts(changed: list[dict[str, str]]) -> None:
+    """409, the original job is untouched and nothing new is filed."""
     partner = FakePartner()
     async with running(partner) as service:
         original = await service.run(tx("t1"), tx("t2"), key="k")
@@ -234,8 +234,8 @@ async def test_h2_same_key_different_content_conflicts(changed: list[dict[str, s
         assert await service.finished(original.job_id) == original
 
 
-async def test_h2_same_content_with_a_new_key_retries_only_the_failures() -> None:
-    """H2, P2: a new job that reuses filed receipts and calls the partner for the rest."""
+async def test_same_content_with_a_new_key_retries_only_the_failures() -> None:
+    """A new job that reuses filed receipts and calls the partner for the rest."""
     partner = FakePartner()
     partner.script("rejected", reject())
     partner.script("down", *[unavailable()] * 3)
@@ -260,8 +260,8 @@ async def test_h2_same_content_with_a_new_key_retries_only_the_failures() -> Non
         assert await service.finished(first.job_id) == first
 
 
-async def test_h2_keys_are_scoped_per_client() -> None:
-    """H2: two clients may use the same key, for equal or different content."""
+async def test_keys_are_scoped_per_client() -> None:
+    """Two clients may use the same key, for equal or different content."""
     partner = FakePartner()
     async with running(partner) as service:
         ours = await service.run(tx("t1"), client="acme", key="k")
@@ -274,8 +274,8 @@ async def test_h2_keys_are_scoped_per_client() -> None:
 
 
 @pytest.mark.parametrize("key", ["", "x" * 256, "tab\there", "\x7f", "clé"])
-async def test_h2_malformed_key_is_rejected(key: str) -> None:
-    """H2: keys are 1-255 printable ASCII characters; otherwise 422 and nothing is stored."""
+async def test_malformed_key_is_rejected(key: str) -> None:
+    """Keys are 1-255 printable ASCII characters; otherwise 422 and nothing is stored."""
     repository = InMemoryJobRepository()
     async with running(FakePartner(default=hang()), repository=repository) as service:
         assert (await service.post_batch(tx("t1"), key=key)).status_code == 422
@@ -283,15 +283,15 @@ async def test_h2_malformed_key_is_rejected(key: str) -> None:
 
 
 @pytest.mark.parametrize("key", ["x", "x" * 255, "a key/with ~!@#$%^&*() symbols"])
-async def test_h2_any_printable_ascii_key_works(key: str) -> None:
-    """H2: the documented alphabet and maximum length are accepted and deduplicate."""
+async def test_any_printable_ascii_key_works(key: str) -> None:
+    """The documented alphabet and maximum length are accepted and deduplicate."""
     async with running(FakePartner()) as service:
         first = await service.submit(tx("t1"), key=key)
         assert (await service.submit(tx("t1"), key=key)).job_id == first.job_id
 
 
-async def test_h2_concurrent_identical_submissions_yield_one_job() -> None:
-    """H2: exactly one is the first acceptance. H3: replays need no capacity of their own."""
+async def test_concurrent_identical_submissions_yield_one_job() -> None:
+    """Exactly one is the first acceptance. Replays need no capacity of their own."""
     partner = FakePartner()
     # Room for one batch only: a replay must not be refused because its twin took the room.
     async with running(partner, settings(max_pending_transactions=2)) as service:
@@ -306,8 +306,8 @@ async def test_h2_concurrent_identical_submissions_yield_one_job() -> None:
     assert sorted(partner.called_ids) == ["t1", "t2"]
 
 
-async def test_h2_replaying_a_failed_job_does_not_file_again() -> None:
-    """H2: a replay reports the original failure; it is not a retry."""
+async def test_replaying_a_failed_job_does_not_file_again() -> None:
+    """A replay reports the original failure; it is not a retry."""
     partner = FakePartner()
     partner.script("t1", reject())
     async with running(partner) as service:
@@ -319,11 +319,11 @@ async def test_h2_replaying_a_failed_job_does_not_file_again() -> None:
     assert partner.called_ids == ["t1"]
 
 
-# --- H3 -------------------------------------------------------------------------------------
+# --- Backpressure ---------------------------------------------------------------------------
 
 
-async def test_h3_full_backlog_refuses_new_batches_until_transactions_finish() -> None:
-    """H3: 503 with Retry-After at the limit; nothing stored; capacity frees per transaction."""
+async def test_full_backlog_refuses_new_batches_until_transactions_finish() -> None:
+    """503 with Retry-After at the limit; nothing stored; capacity frees per transaction."""
     gates = {name: asyncio.Event() for name in ("t1", "t2")}
     partner = FakePartner(default=hang())
     for name, gate in gates.items():
@@ -352,8 +352,8 @@ async def test_h3_full_backlog_refuses_new_batches_until_transactions_finish() -
         assert IDEMPOTENCY_REPLAYED_HEADER not in accepted.headers
 
 
-async def test_h3_a_batch_may_fill_the_backlog_exactly() -> None:
-    """H3: only exceeding the limit is refused."""
+async def test_a_batch_may_fill_the_backlog_exactly() -> None:
+    """Only exceeding the limit is refused."""
     async with running(
         FakePartner(default=hang()), settings(max_pending_transactions=3)
     ) as service:
@@ -363,8 +363,8 @@ async def test_h3_a_batch_may_fill_the_backlog_exactly() -> None:
         assert (await service.post_batch(tx("d"))).status_code == 503
 
 
-async def test_h3_replays_and_conflicts_are_answered_at_full_capacity() -> None:
-    """H3: a client retrying an accepted batch never sees 503."""
+async def test_replays_and_conflicts_are_answered_at_full_capacity() -> None:
+    """A client retrying an accepted batch never sees 503."""
     async with running(
         FakePartner(default=hang()), settings(max_pending_transactions=1)
     ) as service:
@@ -377,8 +377,8 @@ async def test_h3_replays_and_conflicts_are_answered_at_full_capacity() -> None:
         assert conflict.status_code == 409
 
 
-async def test_h3_concurrent_submissions_cannot_overshoot_the_limit() -> None:
-    """H3: the check and the reservation are one step."""
+async def test_concurrent_submissions_cannot_overshoot_the_limit() -> None:
+    """The check and the reservation are one step."""
     async with running(
         FakePartner(default=hang()), settings(max_pending_transactions=3)
     ) as service:
