@@ -114,7 +114,7 @@ class BatchStatusResponse(_Schema):
 
 
 class ErrorResponse(_Schema):
-    """Body of 404, 409 and 503. 422 uses FastAPI's standard validation body."""
+    """Body of 400, 404, 409 and 503. 422 uses FastAPI's standard validation body."""
 
     code: str
     message: str

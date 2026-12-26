@@ -14,13 +14,16 @@ Behaviour the implementation must provide and the tests must check. Types live i
   oversized batch, unknown field) rejects the whole batch with 422. Nothing is stored or filed.
 
 ### H2. Submission idempotency
-- Optional `Idempotency-Key` header (1-255 printable ASCII chars; otherwise 422). Without it, the key is
-  derived from the batch content, so an identical resend is still deduplicated.
+- `Idempotency-Key` header is required. Missing: **400** `idempotency_key_missing`, even if the request has
+  other problems. Present but malformed (not 1-255 printable ASCII chars): 422. Nothing is stored either way.
+- OpenAPI documents the header as required, and the 400.
 - Content identity ignores transaction order and amount spelling (`"10.5"` equals `"10.50"`).
 - Same client, same key, same content: 202 with the original job (current status) and
   `Idempotency-Replayed: true`. The header is absent on first acceptance.
 - Same client, same key, different content: **409** `idempotency_conflict`.
-- Keys are scoped per client. Explicit keys can never collide with derived ones.
+- Same content, different key: a new job. P2 still applies: filed transactions reuse their receipt, failed ones
+  are tried again. This is how a client retries failures.
+- Keys are scoped per client.
 - Concurrent identical submissions yield one job.
 
 ### H3. Backpressure
