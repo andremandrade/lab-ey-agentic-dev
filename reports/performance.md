@@ -1,6 +1,6 @@
 # Performance and concurrency results
 
-Measured on 2026-12-26 at commit `667655f` (branch `feat/00-tax-calc-in-batch`).
+Measured on 2026-12-26 at commit `e19950c` (branch `feat/00-tax-calc-in-batch`).
 
 **These figures come from a simulated partner** that answers every call in 50 ms, in-memory storage and one
 process on a laptop. They show how the service behaves, not what production will achieve: there, the partner's
