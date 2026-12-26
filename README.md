@@ -1,8 +1,8 @@
 # Batch tax filing service
 
 Accepts batches of commercial transactions, answers immediately with a job id, and calculates and files
-the taxes with an external tax authority partner in the background. The full behaviour is specified in
-[docs/contracts/00-tax-calc-in-batch.md](docs/contracts/00-tax-calc-in-batch.md).
+the taxes with an external tax authority partner in the background. The requirements are in
+[SPEC.md](SPEC.md).
 
 ## Run
 

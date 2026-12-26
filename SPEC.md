@@ -7,8 +7,7 @@ This is a FastAPI application that provides an API of accounting service.
 ### Batch tax calculation and filing
 
 Enterprise clients submit batches of commercial transactions. The service calculates and files the taxes with
-an external tax authority partner in the background. Source: [tasks/00-start.md](tasks/00-start.md). Detailed,
-testable rules (H1-H4, P1-P9): [docs/contracts/00-tax-calc-in-batch.md](docs/contracts/00-tax-calc-in-batch.md).
+an external tax authority partner in the background.
 
 #### API
 
