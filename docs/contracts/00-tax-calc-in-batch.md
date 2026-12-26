@@ -58,6 +58,8 @@ Behaviour the implementation must provide and the tests must check. Types live i
   starts for `circuit_cooldown`; then one probe call at a time until one gets an answer (success or
   rejection), which closes the circuit. A failed probe restarts the cooldown. Calls wait; they are not failed,
   and waiting uses up no attempts.
+  Timeouts and throttles count as transient failures. An unexpected exception neither counts as a failure nor
+  resets the count; if the probe raises one, or is cancelled, the next waiting call becomes the probe.
 - **P7 Fairness.** Up to `max_concurrent_jobs` jobs progress side by side; a huge batch does not block a small
   one submitted later.
 - **P8 Lifecycle.** Startup resumes `list_incomplete()` jobs, skipping transactions that have an outcome, and
