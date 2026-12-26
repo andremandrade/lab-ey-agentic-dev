@@ -18,7 +18,8 @@ Interactive API documentation: <http://localhost:8000/docs>. Run a single worker
 
 ## Example
 
-Submit a batch. Amounts are strings, with at most two decimals:
+Submit a batch. `Idempotency-Key` is required: choose a new one per submission, and repeat it only when
+resending that same submission. Amounts are strings, with at most two decimals:
 
 ```sh
 curl -i http://localhost:8000/v1/filing-batches \
@@ -30,7 +31,7 @@ curl -i http://localhost:8000/v1/filing-batches \
 ```
 
 The answer is `202` with a `job_id`. Sending the same request again returns the same job with
-`Idempotency-Replayed: true`. Without an `Idempotency-Key`, the batch content identifies the request.
+`Idempotency-Replayed: true`.
 
 Check progress, totals and results (`limit`, `offset` and `status=pending|succeeded|failed` select which
 transactions are listed):
@@ -40,11 +41,13 @@ curl 'http://localhost:8000/v1/filing-batches/<job_id>?status=failed' -H 'X-Clie
 ```
 
 Here `inv-3` fails with `partner_rejected` because the simulated partner only knows `US-CA`, `US-NY`,
-`DE` and `GB`; the other two are filed. Failed transactions can be submitted again in a new batch: use a
-new `Idempotency-Key`, and note that resending an identical batch without a key returns the original job.
+`DE` and `GB`; the other two are filed. Failed transactions can be submitted again: resend
+the batch, or only those transactions, with a new `Idempotency-Key`. Transactions that were already filed
+are not filed twice; they reuse the original receipt.
 
 | Status | Meaning |
 |---|---|
+| 400 | `Idempotency-Key` is missing |
 | 404 | Unknown job, or another client's |
 | 409 | `Idempotency-Key` reused for a different batch |
 | 422 | Invalid request; nothing was accepted |
