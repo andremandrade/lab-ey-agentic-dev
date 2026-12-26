@@ -9,7 +9,7 @@ from tax_filing.contracts.errors import IdempotencyConflictError
 from tax_filing.contracts.ports import JobRepository
 from tax_filing.keyed_locks import KeyedLocks
 from tax_filing.services.backlog import Backlog
-from tax_filing.services.identity import batch_fingerprint, job_idempotency_key
+from tax_filing.services.identity import batch_fingerprint
 from tax_filing.services.processor import JobProcessor
 
 
@@ -27,15 +27,14 @@ class BatchService:
         self._submissions: KeyedLocks[tuple[str, str]] = KeyedLocks()
 
     async def submit(
-        self, client_id: str, transactions: Sequence[Transaction], explicit_key: str | None
+        self, client_id: str, transactions: Sequence[Transaction], idempotency_key: str
     ) -> tuple[FilingJob, bool]:
         """Store and schedule a batch. Returns the job and whether it is a replay."""
         fingerprint = batch_fingerprint(transactions)
-        key = job_idempotency_key(explicit_key, fingerprint)
         # One submission per key at a time: otherwise a concurrent duplicate could be refused
         # for capacity taken by its own original.
-        async with self._submissions.hold((client_id, key)):
-            existing = await self._repository.find_by_idempotency_key(client_id, key)
+        async with self._submissions.hold((client_id, idempotency_key)):
+            existing = await self._repository.find_by_idempotency_key(client_id, idempotency_key)
             if existing is not None:
                 return _replay(existing, fingerprint)
 
@@ -46,7 +45,7 @@ class BatchService:
                     NewFilingJob(
                         job_id=uuid4().hex,
                         client_id=client_id,
-                        idempotency_key=key,
+                        idempotency_key=idempotency_key,
                         fingerprint=fingerprint,
                         transactions=tuple(transactions),
                         created_at=datetime.now(UTC),

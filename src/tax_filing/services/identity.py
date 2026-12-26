@@ -19,10 +19,5 @@ def batch_fingerprint(transactions: Iterable[Transaction]) -> str:
     )
 
 
-def job_idempotency_key(explicit_key: str | None, fingerprint: str) -> str:
-    """The prefixes keep client-chosen keys apart from derived ones."""
-    return f"content:{fingerprint}" if explicit_key is None else f"key:{explicit_key}"
-
-
 def filing_key(client_id: str, transaction_id: str) -> str:
     return _digest((client_id, transaction_id))
