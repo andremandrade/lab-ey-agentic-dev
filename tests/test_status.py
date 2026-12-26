@@ -1,4 +1,4 @@
-"""H4 status endpoint, P9 money."""
+"""Status endpoint and money."""
 
 import asyncio
 from decimal import Decimal
@@ -11,8 +11,8 @@ from tests.fakes import FakePartner, block, hang, reject
 from tests.support import CLIENT, error_code, running, tx
 
 
-async def test_h4_reports_every_transaction_of_a_finished_job() -> None:
-    """H4: receipts for the succeeded, reasons for the failed, in submission order."""
+async def test_reports_every_transaction_of_a_finished_job() -> None:
+    """Receipts for the succeeded, reasons for the failed, in submission order."""
     partner = FakePartner(taxes={"b": Decimal("19.00")})
     partner.script("a", reject("BAD_AMOUNT", "amount refused"))
     async with running(partner) as service:
@@ -44,8 +44,8 @@ async def test_h4_reports_every_transaction_of_a_finished_job() -> None:
     assert failed.error.partner_code == "BAD_AMOUNT"
 
 
-async def test_h4_reports_progress_while_running() -> None:
-    """H4: progress and totals are running figures until the job is terminal."""
+async def test_reports_progress_while_running() -> None:
+    """Progress and totals are running figures until the job is terminal."""
     gate = asyncio.Event()
     partner = FakePartner()
     partner.script("t3", block(gate))
@@ -77,16 +77,16 @@ async def test_h4_reports_progress_while_running() -> None:
         assert done.totals.tax_amount == Decimal("5.00")
 
 
-async def test_h4_unknown_job_is_not_found() -> None:
-    """H4: 404 job_not_found."""
+async def test_unknown_job_is_not_found() -> None:
+    """404 job_not_found."""
     async with running(FakePartner()) as service:
         response = await service.get("no-such-job")
         assert response.status_code == 404
         assert error_code(response) == "job_not_found"
 
 
-async def test_h4_another_clients_job_is_not_found() -> None:
-    """H4: 404 job_not_found, exactly as for an unknown job."""
+async def test_another_clients_job_is_not_found() -> None:
+    """404 job_not_found, exactly as for an unknown job."""
     async with running(FakePartner()) as service:
         job = await service.run(tx("t1"), client="acme")
         foreign = await service.get(job.job_id, client="globex")
@@ -102,8 +102,8 @@ async def test_client_id_is_required_and_validated_on_status(client: str | None)
         assert (await service.get(job.job_id, client=client)).status_code == 422
 
 
-async def test_h4_pages_in_submission_order() -> None:
-    """H4: limit/offset select transactions; progress and totals cover the whole job."""
+async def test_pages_in_submission_order() -> None:
+    """limit/offset select transactions; progress and totals cover the whole job."""
     ids = [f"t{i}" for i in (3, 1, 4, 0, 2)]
     async with running(FakePartner()) as service:
         job_id = (await service.run(*(tx(i, "10.00") for i in ids))).job_id
@@ -121,8 +121,8 @@ async def test_h4_pages_in_submission_order() -> None:
         assert page.totals.tax_amount == Decimal("5.00")
 
 
-async def test_h4_default_and_maximum_page_size() -> None:
-    """H4: limit defaults to 100 and goes up to 1000."""
+async def test_default_and_maximum_page_size() -> None:
+    """limit defaults to 100 and goes up to 1000."""
     async with running(FakePartner(default=hang())) as service:
         job = await service.submit(*(tx(f"t{i}") for i in range(MAX_PAGE_SIZE + 1)))
 
@@ -134,8 +134,8 @@ async def test_h4_default_and_maximum_page_size() -> None:
         assert len(largest.items) == MAX_PAGE_SIZE
 
 
-async def test_h4_status_filters_transactions_only() -> None:
-    """H4: the filter applies before paging, and leaves progress and totals alone."""
+async def test_status_filters_transactions_only() -> None:
+    """The filter applies before paging, and leaves progress and totals alone."""
     partner = FakePartner()
     for name in ("t1", "t3", "t4"):
         partner.script(name, reject())
@@ -168,15 +168,15 @@ async def test_h4_status_filters_transactions_only() -> None:
     [{"limit": 0}, {"limit": 1001}, {"limit": "x"}, {"offset": -1}, {"status": "done"}],
     ids=str,
 )
-async def test_h4_invalid_query_is_rejected(params: dict[str, str | int]) -> None:
-    """H4: out-of-range paging or an unknown status is 422."""
+async def test_invalid_query_is_rejected(params: dict[str, str | int]) -> None:
+    """Out-of-range paging or an unknown status is 422."""
     async with running(FakePartner()) as service:
         job = await service.submit(tx("t1"))
         assert (await service.get(job.job_id, client=CLIENT, **params)).status_code == 422
 
 
-async def test_p9_money_is_rendered_as_two_decimal_strings() -> None:
-    """P9: every figure in the raw JSON is a string with two decimals, zero included."""
+async def test_money_is_rendered_as_two_decimal_strings() -> None:
+    """Every figure in the raw JSON is a string with two decimals, zero included."""
     partner = FakePartner(taxes={"zero": Decimal("0"), "some": Decimal("1.5")})
     partner.script("bad", reject())
     async with running(partner) as service:
@@ -200,8 +200,8 @@ async def test_p9_money_is_rendered_as_two_decimal_strings() -> None:
     assert [(i["amount"], i["tax_amount"]) for i in items] == [("10.50", "0.00"), ("20.00", "1.50")]
 
 
-async def test_p9_sums_are_exact() -> None:
-    """P9: figures that binary floats cannot add up."""
+async def test_sums_are_exact() -> None:
+    """Figures that binary floats cannot add up."""
     largest = "9999999999999999.99"
     amounts = [largest, largest, largest, "0.01", "0.10", "0.20"]
     taxes = [largest, largest, "0.01", "0.02", "0.10", "0.20"]

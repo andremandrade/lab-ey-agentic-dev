@@ -1,4 +1,4 @@
-"""The in-memory adapters against the port docstrings that H2, P2 and P8 build on."""
+"""The in-memory adapters against the docstrings of the ports they implement."""
 
 import asyncio
 from collections.abc import Sequence
@@ -48,8 +48,8 @@ def failed(transaction_id: str) -> TransactionOutcome:
     return TransactionOutcome(transaction_id=transaction_id, attempts=1, failure=FAILURE)
 
 
-async def test_h2_repository_creates_once_per_client_and_key() -> None:
-    """H2: the second job with the same (client_id, idempotency_key) is not stored."""
+async def test_repository_creates_once_per_client_and_key() -> None:
+    """The second job with the same (client_id, idempotency_key) is not stored."""
     repository = InMemoryJobRepository()
     stored, created = await repository.create_if_absent(new_job("one"))
     assert created
@@ -67,8 +67,8 @@ async def test_h2_repository_creates_once_per_client_and_key() -> None:
     assert created
 
 
-async def test_h2_repository_create_is_atomic() -> None:
-    """H2: concurrent creations agree on one job."""
+async def test_repository_create_is_atomic() -> None:
+    """Concurrent creations agree on one job."""
     repository = InMemoryJobRepository()
     results = await asyncio.gather(
         *(repository.create_if_absent(new_job(f"job-{i}")) for i in range(10))
@@ -78,7 +78,7 @@ async def test_h2_repository_create_is_atomic() -> None:
 
 
 async def test_repository_lookups() -> None:
-    """H2, H4: by id, and by key within one client."""
+    """By id, and by key within one client."""
     repository = InMemoryJobRepository()
     job, _ = await repository.create_if_absent(new_job())
     assert await repository.get("job") == job
@@ -96,10 +96,10 @@ async def test_repository_lookups() -> None:
         ([failed("t1"), failed("t2")], JobStatus.FAILED),
     ],
 )
-async def test_p1_repository_sets_the_terminal_status(
+async def test_repository_sets_the_terminal_status(
     outcomes: list[TransactionOutcome], expected: JobStatus
 ) -> None:
-    """P1: the last missing outcome finishes the job; mark_processing cannot reopen it."""
+    """The last missing outcome finishes the job; mark_processing cannot reopen it."""
     repository = InMemoryJobRepository()
     await repository.create_if_absent(new_job())
     await repository.mark_processing("job")
@@ -121,8 +121,8 @@ async def test_p1_repository_sets_the_terminal_status(
     assert list(running.outcomes) == ["t1"]
 
 
-async def test_p2_repository_first_outcome_wins() -> None:
-    """P2: a repeated outcome neither replaces the first nor finishes the job."""
+async def test_repository_first_outcome_wins() -> None:
+    """A repeated outcome neither replaces the first nor finishes the job."""
     repository = InMemoryJobRepository()
     await repository.create_if_absent(new_job())
     await repository.record_outcome("job", succeeded("t1"))
@@ -134,8 +134,8 @@ async def test_p2_repository_first_outcome_wins() -> None:
     assert not job.status.is_terminal
 
 
-async def test_p8_repository_lists_incomplete_jobs_oldest_first() -> None:
-    """P8: queued and processing jobs, not finished ones."""
+async def test_repository_lists_incomplete_jobs_oldest_first() -> None:
+    """Queued and processing jobs, not finished ones."""
     repository = InMemoryJobRepository()
     for i, name in enumerate(["a", "b", "c"]):
         job = new_job(name, key=name, ids=["t1"])
@@ -148,8 +148,8 @@ async def test_p8_repository_lists_incomplete_jobs_oldest_first() -> None:
     assert [job.job_id for job in await repository.list_incomplete()] == ["a", "c"]
 
 
-async def test_p2_ledger_entries_are_scoped_to_client_and_transaction() -> None:
-    """P2: no mix-up between clients, or between pairs that concatenate to the same text."""
+async def test_ledger_entries_are_scoped_to_client_and_transaction() -> None:
+    """No mix-up between clients, or between pairs that concatenate to the same text."""
     ledger = InMemoryFilingLedger()
     transaction = Transaction(transaction_id="b:c", jurisdiction="DE", amount=Decimal("1.00"))
     filed = FiledTransaction(client_id="a", transaction=transaction, receipt=RECEIPT)
@@ -162,8 +162,8 @@ async def test_p2_ledger_entries_are_scoped_to_client_and_transaction() -> None:
     assert await ledger.get("other", "b:c") is None
 
 
-async def test_p2_ledger_exclusive_serialises_one_transaction_only() -> None:
-    """P2: same pair waits; another client or transaction does not; an exception releases."""
+async def test_ledger_exclusive_serialises_one_transaction_only() -> None:
+    """Same pair waits; another client or transaction does not; an exception releases."""
     ledger = InMemoryFilingLedger()
     entered = asyncio.Event()
 

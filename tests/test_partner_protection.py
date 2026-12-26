@@ -1,4 +1,4 @@
-"""P3 concurrency, P4 retries, P5 throttling, P6 circuit, P7 fairness.
+"""Concurrency, retries, throttling, circuit and fairness.
 
 Timing assertions are lower bounds only, measured on the fake partner's own clock. Waits that must
 not elapse use `FOREVER`; a full-jitter backoff drawn from it is shorter than the test timeout with
@@ -47,11 +47,11 @@ def only_item(job: BatchStatusResponse) -> TransactionOut:
     return item
 
 
-# --- P3 -------------------------------------------------------------------------------------
+# --- Concurrency ----------------------------------------------------------------------------
 
 
-async def test_p3_concurrency_limit_spans_all_jobs() -> None:
-    """P3: never more than partner_max_concurrency calls, and the slots do get used."""
+async def test_concurrency_limit_spans_all_jobs() -> None:
+    """Never more than partner_max_concurrency calls, and the slots do get used."""
     gate = asyncio.Event()
     partner = FakePartner(default=block(gate))
     async with running(partner, settings(partner_max_concurrency=3)) as service:
@@ -68,8 +68,8 @@ async def test_p3_concurrency_limit_spans_all_jobs() -> None:
     assert partner.max_in_flight == 3
 
 
-async def test_p3_retries_respect_the_concurrency_limit() -> None:
-    """P3: a retry needs a slot like any first call."""
+async def test_retries_respect_the_concurrency_limit() -> None:
+    """A retry needs a slot like any first call."""
     partner = FakePartner()
     ids = [f"t{i}" for i in range(12)]
     for name in ids:
@@ -81,8 +81,8 @@ async def test_p3_retries_respect_the_concurrency_limit() -> None:
     assert partner.max_in_flight <= 2
 
 
-async def test_p3_no_slot_is_held_while_backing_off() -> None:
-    """P3: with a single slot, a transaction in backoff does not stop another job."""
+async def test_no_slot_is_held_while_backing_off() -> None:
+    """With a single slot, a transaction in backoff does not stop another job."""
     partner = FakePartner()
     partner.script("flaky", unavailable())
     config = settings(partner_max_concurrency=1, backoff_base=FOREVER, backoff_max=FOREVER)
@@ -94,11 +94,11 @@ async def test_p3_no_slot_is_held_while_backing_off() -> None:
         assert (await service.status(flaky.job_id)).progress.pending == 1
 
 
-# --- P4 -------------------------------------------------------------------------------------
+# --- Retries --------------------------------------------------------------------------------
 
 
-async def test_p4_rejection_is_not_retried() -> None:
-    """P4: partner_rejected with the partner's code, after a single call."""
+async def test_rejection_is_not_retried() -> None:
+    """partner_rejected with the partner's code, after a single call."""
     partner = FakePartner()
     partner.script("t1", reject("EXEMPT", "not taxable"))
     async with running(partner) as service:
@@ -114,8 +114,8 @@ async def test_p4_rejection_is_not_retried() -> None:
 @pytest.mark.parametrize(
     "step", [unavailable(), throttle(), throttle(0), hang(), fail(PartnerTransientError("?"))]
 )
-async def test_p4_transient_failure_is_retried(step: Step) -> None:
-    """P4: transient errors and timeouts are retried and all calls are counted."""
+async def test_transient_failure_is_retried(step: Step) -> None:
+    """Transient errors and timeouts are retried and all calls are counted."""
     partner = FakePartner()
     partner.script("t1", step, step)
     async with running(partner, settings(partner_timeout=0.02)) as service:
@@ -134,8 +134,8 @@ async def test_p4_transient_failure_is_retried(step: Step) -> None:
     ],
     ids=lambda value: value.value if isinstance(value, FailureCode) else "",
 )
-async def test_p4_last_error_decides_when_exhausted(steps: list[Step], code: FailureCode) -> None:
-    """P4: exactly partner_max_attempts calls, then a retryable failure."""
+async def test_last_error_decides_when_exhausted(steps: list[Step], code: FailureCode) -> None:
+    """Exactly partner_max_attempts calls, then a retryable failure."""
     partner = FakePartner()
     partner.script("t1", *steps)
     async with running(partner, settings(partner_timeout=0.02)) as service:
@@ -150,8 +150,8 @@ async def test_p4_last_error_decides_when_exhausted(steps: list[Step], code: Fai
     assert item.attempts == len(partner.calls) == 3
 
 
-async def test_p4_rejection_after_a_transient_failure() -> None:
-    """P4: a retry that gets rejected ends as a rejection, with both calls counted."""
+async def test_rejection_after_a_transient_failure() -> None:
+    """A retry that gets rejected ends as a rejection, with both calls counted."""
     partner = FakePartner()
     partner.script("t1", unavailable(), reject("LATE"))
     async with running(partner) as service:
@@ -162,8 +162,8 @@ async def test_p4_rejection_after_a_transient_failure() -> None:
     assert item.attempts == 2
 
 
-async def test_p4_timeout_applies_to_each_call_and_cancels_it() -> None:
-    """P4: a hanging call is abandoned, but not before partner_timeout."""
+async def test_timeout_applies_to_each_call_and_cancels_it() -> None:
+    """A hanging call is abandoned, but not before partner_timeout."""
     partner = FakePartner()
     partner.script("t1", hang())
     async with running(partner, settings(partner_timeout=0.05)) as service:
@@ -174,8 +174,8 @@ async def test_p4_timeout_applies_to_each_call_and_cancels_it() -> None:
     assert second.started_at - first.started_at + TIMER_SLACK >= 0.05
 
 
-async def test_p4_backoff_is_capped() -> None:
-    """P4: backoff_max bounds the wait however large the exponential term is."""
+async def test_backoff_is_capped() -> None:
+    """backoff_max bounds the wait however large the exponential term is."""
     partner = FakePartner()
     partner.script("t1", *[unavailable()] * 5)
     config = settings(partner_max_attempts=6, backoff_base=FOREVER, backoff_max=0.001)
@@ -183,8 +183,8 @@ async def test_p4_backoff_is_capped() -> None:
         assert (await service.run(tx("t1"))).status is JobStatus.COMPLETED
 
 
-async def test_p4_backoff_has_jitter() -> None:
-    """P4: transactions that failed in order do not come back in that same order."""
+async def test_backoff_has_jitter() -> None:
+    """Transactions that failed in order do not come back in that same order."""
     partner = FakePartner()
     ids = [f"t{i}" for i in range(30)]
     for name in ids:
@@ -205,8 +205,8 @@ async def test_p4_backoff_has_jitter() -> None:
     assert retries != first_calls
 
 
-async def test_p4_backoff_grows_exponentially() -> None:
-    """P4: later waits exceed anything a constant window could produce."""
+async def test_backoff_grows_exponentially() -> None:
+    """Later waits exceed anything a constant window could produce."""
     partner = FakePartner()
     ids = [f"t{i}" for i in range(50)]
     for name in ids:
@@ -227,11 +227,11 @@ async def test_p4_backoff_grows_exponentially() -> None:
     assert max(last_waits) >= 0.1
 
 
-# --- P5 -------------------------------------------------------------------------------------
+# --- Throttling -----------------------------------------------------------------------------
 
 
-async def test_p5_throttling_pauses_calls_of_every_job() -> None:
-    """P5: a call that was already waiting for the slot must respect the pause as well."""
+async def test_throttling_pauses_calls_of_every_job() -> None:
+    """A call that was already waiting for the slot must respect the pause as well."""
     gate = asyncio.Event()
     partner = FakePartner()
     partner.script("throttled", block(gate, then=throttle(0.15)))
@@ -251,8 +251,8 @@ async def test_p5_throttling_pauses_calls_of_every_job() -> None:
     assert [only_item(job).attempts for job in rest] == [1, 1, 1]
 
 
-async def test_p5_shorter_pause_does_not_cut_a_longer_one_short() -> None:
-    """P5: each throttle is honoured in full when several calls get throttled."""
+async def test_shorter_pause_does_not_cut_a_longer_one_short() -> None:
+    """Each throttle is honoured in full when several calls get throttled."""
     gates = [asyncio.Event(), asyncio.Event()]
     partner = FakePartner()
     partner.script("long", block(gates[0], then=throttle(0.2)))
@@ -272,8 +272,8 @@ async def test_p5_shorter_pause_does_not_cut_a_longer_one_short() -> None:
     assert all(gap(long, call) >= 0.2 for call in partner.calls[2:])
 
 
-async def test_p5_throttling_without_retry_after_pauses_nobody_else() -> None:
-    """P5: without a retry_after there is only the transaction's own backoff."""
+async def test_throttling_without_retry_after_pauses_nobody_else() -> None:
+    """Without a retry_after there is only the transaction's own backoff."""
     partner = FakePartner()
     partner.script("throttled", throttle(None))
     config = settings(backoff_base=FOREVER, backoff_max=FOREVER)
@@ -284,7 +284,7 @@ async def test_p5_throttling_without_retry_after_pauses_nobody_else() -> None:
         assert (await service.run(tx("other"))).status is JobStatus.COMPLETED
 
 
-# --- P6 -------------------------------------------------------------------------------------
+# --- Circuit --------------------------------------------------------------------------------
 
 COOLDOWN = 0.1
 
@@ -308,8 +308,8 @@ patient_circuit_settings = circuit_settings.model_copy(update={"partner_timeout"
 
 
 @pytest.mark.parametrize("step", [unavailable(), throttle(), hang()])
-async def test_p6_consecutive_failures_across_jobs_open_the_circuit(step: Step) -> None:
-    """P6: any kind of transient failure counts; later calls wait instead of failing."""
+async def test_consecutive_failures_across_jobs_open_the_circuit(step: Step) -> None:
+    """Any kind of transient failure counts; later calls wait instead of failing."""
     partner = FakePartner()
     config = settings(
         partner_max_attempts=1,
@@ -330,8 +330,8 @@ async def test_p6_consecutive_failures_across_jobs_open_the_circuit(step: Step) 
 
 
 @pytest.mark.parametrize("answer", [SUCCEED, reject()], ids=["success", "rejection"])
-async def test_p6_an_answer_resets_the_count(answer: Step) -> None:
-    """P6: only consecutive failures count, and fewer than the threshold do not open it."""
+async def test_an_answer_resets_the_count(answer: Step) -> None:
+    """Only consecutive failures count, and fewer than the threshold do not open it."""
     partner = FakePartner()
     config = settings(partner_max_attempts=1, circuit_failure_threshold=3, circuit_cooldown=FOREVER)
     async with running(partner, config) as service:
@@ -342,8 +342,8 @@ async def test_p6_an_answer_resets_the_count(answer: Step) -> None:
     assert len(partner.calls) == 9
 
 
-async def test_p6_unexpected_exception_does_not_count() -> None:
-    """P6: threshold - 1 failures plus an unexpected exception leave the circuit closed."""
+async def test_unexpected_exception_does_not_count() -> None:
+    """Threshold - 1 failures plus an unexpected exception leave the circuit closed."""
     partner = FakePartner()
     partner.script("f1", unavailable())
     partner.script("crash", fail(RuntimeError()))
@@ -355,8 +355,8 @@ async def test_p6_unexpected_exception_does_not_count() -> None:
     assert partner.called_ids == ["f1", "crash", "ok"]
 
 
-async def test_p6_unexpected_exception_does_not_reset_the_count() -> None:
-    """P6: failures before and after an unexpected exception are still consecutive."""
+async def test_unexpected_exception_does_not_reset_the_count() -> None:
+    """Failures before and after an unexpected exception are still consecutive."""
     partner = FakePartner()
     partner.script("f1", unavailable())
     partner.script("crash", fail(RuntimeError()))
@@ -372,8 +372,8 @@ async def test_p6_unexpected_exception_does_not_reset_the_count() -> None:
     assert gap(partner.calls[2], partner.calls[3]) >= COOLDOWN
 
 
-async def test_p6_one_probe_at_a_time_and_success_closes() -> None:
-    """P6: after the cooldown one call goes out; its success releases the others."""
+async def test_one_probe_at_a_time_and_success_closes() -> None:
+    """After the cooldown one call goes out; its success releases the others."""
     gate = asyncio.Event()
     partner = FakePartner(default=block(gate))
     async with running(partner, patient_circuit_settings) as service:
@@ -391,8 +391,8 @@ async def test_p6_one_probe_at_a_time_and_success_closes() -> None:
     assert [only_item(job).attempts for job in done] == [1] * 5
 
 
-async def test_p6_rejected_probe_closes_the_circuit() -> None:
-    """P6: a rejection is an answer: afterwards calls run side by side again."""
+async def test_rejected_probe_closes_the_circuit() -> None:
+    """A rejection is an answer: afterwards calls run side by side again."""
     gate = asyncio.Event()
     partner = FakePartner(default=block(gate))
     partner.script("probe", reject())
@@ -405,8 +405,8 @@ async def test_p6_rejected_probe_closes_the_circuit() -> None:
 
 
 @pytest.mark.parametrize("step", [unavailable(), throttle(), hang()])
-async def test_p6_failed_probe_restarts_the_cooldown(step: Step) -> None:
-    """P6: a single failed probe is enough to wait for another full cooldown."""
+async def test_failed_probe_restarts_the_cooldown(step: Step) -> None:
+    """A single failed probe is enough to wait for another full cooldown."""
     partner = FakePartner()
     partner.script("probe", step)
     async with running(partner, circuit_settings) as service:
@@ -419,8 +419,8 @@ async def test_p6_failed_probe_restarts_the_cooldown(step: Step) -> None:
     assert gap(probe, second_probe) >= COOLDOWN
 
 
-async def test_p6_next_waiting_call_replaces_a_crashed_probe() -> None:
-    """P6: an unexpected exception is no answer: one new probe follows, the circuit stays open."""
+async def test_next_waiting_call_replaces_a_crashed_probe() -> None:
+    """An unexpected exception is no answer: one new probe follows, the circuit stays open."""
     crash_gate, gate = asyncio.Event(), asyncio.Event()
     partner = FakePartner(default=block(gate))
     partner.script("crash", block(crash_gate, then=fail(RuntimeError())))
@@ -443,11 +443,11 @@ async def test_p6_next_waiting_call_replaces_a_crashed_probe() -> None:
         assert error.code is FailureCode.INTERNAL_ERROR
 
 
-# --- P7 -------------------------------------------------------------------------------------
+# --- Fairness -------------------------------------------------------------------------------
 
 
-async def test_p7_huge_batch_does_not_block_a_later_small_one() -> None:
-    """P7: the small batch gets a slot long before the huge one is through."""
+async def test_huge_batch_does_not_block_a_later_small_one() -> None:
+    """The small batch gets a slot long before the huge one is through."""
     ids = [f"huge-{i}" for i in range(60)]
     gates = {name: asyncio.Event() for name in ids}
     partner = FakePartner()
@@ -470,8 +470,8 @@ async def test_p7_huge_batch_does_not_block_a_later_small_one() -> None:
         assert (await service.status(huge.job_id)).status is JobStatus.PROCESSING
 
 
-async def test_p7_no_more_than_max_concurrent_jobs_progress() -> None:
-    """P7: a job beyond the limit waits for one to finish, then runs."""
+async def test_no_more_than_max_concurrent_jobs_progress() -> None:
+    """A job beyond the limit waits for one to finish, then runs."""
     gate = asyncio.Event()
     partner = FakePartner()
     partner.script("first", block(gate))

@@ -1,4 +1,4 @@
-"""P1 partial failure, P2 no double filing."""
+"""Partial failure and no double filing."""
 
 import asyncio
 from datetime import UTC, datetime
@@ -26,7 +26,7 @@ from tests.fakes import (
 )
 from tests.support import running, settings, settle, tx
 
-# --- P1 -------------------------------------------------------------------------------------
+# --- Partial failure ------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -37,8 +37,8 @@ from tests.support import running, settings, settle, tx
         (["t1", "t2", "t3"], JobStatus.FAILED),
     ],
 )
-async def test_p1_terminal_status(rejected: list[str], expected: JobStatus) -> None:
-    """P1: the job status summarises the outcomes; one rejection leaves the others alone."""
+async def test_terminal_status(rejected: list[str], expected: JobStatus) -> None:
+    """The job status summarises the outcomes; one rejection leaves the others alone."""
     partner = FakePartner()
     for name in rejected:
         partner.script(name, reject())
@@ -54,8 +54,8 @@ async def test_p1_terminal_status(rejected: list[str], expected: JobStatus) -> N
     assert job.progress.failed == len(rejected)
 
 
-async def test_p1_unexpected_partner_exception_is_contained() -> None:
-    """P1, P4: internal_error, retryable, not retried, and no exception details leak."""
+async def test_unexpected_partner_exception_is_contained() -> None:
+    """internal_error, retryable, not retried, and no exception details leak."""
     partner = FakePartner()
     partner.script("t2", fail(RuntimeError("password=hunter2")))
     async with running(partner) as service:
@@ -76,8 +76,8 @@ async def test_p1_unexpected_partner_exception_is_contained() -> None:
     assert "RuntimeError" not in raw
 
 
-async def test_p1_ledger_failure_is_contained() -> None:
-    """P1: the unexpected exception may just as well come from our own storage."""
+async def test_ledger_failure_is_contained() -> None:
+    """The unexpected exception may just as well come from our own storage."""
     ledger = ScriptedLedger(
         InMemoryFilingLedger(),
         get_errors={"t1": RuntimeError("password=hunter2")},
@@ -92,11 +92,11 @@ async def test_p1_ledger_failure_is_contained() -> None:
     assert "hunter2" not in raw
 
 
-# --- P2: filing key -------------------------------------------------------------------------
+# --- Filing key -----------------------------------------------------------------------------
 
 
-async def test_p2_filing_key_is_stable_across_retries_jobs_and_restarts() -> None:
-    """P2: the key depends on nothing but (client_id, transaction_id)."""
+async def test_filing_key_is_stable_across_retries_jobs_and_restarts() -> None:
+    """The key depends on nothing but (client_id, transaction_id)."""
     partner = FakePartner()
     partner.script("t1", lose_response(), reject(), reject(), reject())
     async with running(partner) as service:
@@ -111,8 +111,8 @@ async def test_p2_filing_key_is_stable_across_retries_jobs_and_restarts() -> Non
 
 
 @pytest.mark.parametrize("sep", [".", ":", "_", "-", "::", "--"])
-async def test_p2_filing_key_is_unambiguous(sep: str) -> None:
-    """P2: ("a:b", "c") and ("a", "b:c") must not share a key."""
+async def test_filing_key_is_unambiguous(sep: str) -> None:
+    """("a:b", "c") and ("a", "b:c") must not share a key."""
     partner = FakePartner()
     async with running(partner) as service:
         await service.run(tx("c"), client=f"a{sep}b")
@@ -121,8 +121,8 @@ async def test_p2_filing_key_is_unambiguous(sep: str) -> None:
     assert len({call.filing_key for call in partner.calls}) == 2
 
 
-async def test_p2_filing_key_is_at_most_255_chars_and_not_truncated() -> None:
-    """P2: the longest ids still give short, distinct keys."""
+async def test_filing_key_is_at_most_255_chars_and_not_truncated() -> None:
+    """The longest ids still give short, distinct keys."""
     partner = FakePartner()
     pairs = [("x" * 127 + c, "y" * 127 + t) for c in "12" for t in "12"]
     async with running(partner) as service:
@@ -134,11 +134,11 @@ async def test_p2_filing_key_is_at_most_255_chars_and_not_truncated() -> None:
     assert all(1 <= len(key) <= 255 for key in keys)
 
 
-# --- P2: ledger -----------------------------------------------------------------------------
+# --- Ledger ---------------------------------------------------------------------------------
 
 
-async def test_p2_filed_transaction_is_reused_by_a_later_job() -> None:
-    """P2: same transaction in another batch: original receipt, attempts=0, no partner call."""
+async def test_filed_transaction_is_reused_by_a_later_job() -> None:
+    """Same transaction in another batch: original receipt, attempts=0, no partner call."""
     partner = FakePartner()
     async with running(partner) as service:
         first = (await service.run(tx("t1", "10.50"))).transactions.items[0]
@@ -154,8 +154,8 @@ async def test_p2_filed_transaction_is_reused_by_a_later_job() -> None:
     assert partner.called_ids == ["t1", "t2"]
 
 
-async def test_p2_ledger_is_the_authority() -> None:
-    """P2: a filing found in the injected ledger is honoured, whoever recorded it."""
+async def test_ledger_is_the_authority() -> None:
+    """A filing found in the injected ledger is honoured, whoever recorded it."""
     ledger = InMemoryFilingLedger()
     receipt = FilingReceipt(
         partner_reference="OLD-1", tax_amount=Decimal("3.21"), filed_at=datetime.now(UTC)
@@ -177,8 +177,8 @@ async def test_p2_ledger_is_the_authority() -> None:
 
 
 @pytest.mark.parametrize("changed", [tx("t1", "100.01"), tx("t1", jurisdiction="GB")], ids=str)
-async def test_p2_changed_transaction_conflicts(changed: dict[str, str]) -> None:
-    """P2: an already filed id with another amount or jurisdiction fails without a call."""
+async def test_changed_transaction_conflicts(changed: dict[str, str]) -> None:
+    """An already filed id with another amount or jurisdiction fails without a call."""
     partner = FakePartner()
     async with running(partner) as service:
         await service.run(tx("t1"))
@@ -194,8 +194,8 @@ async def test_p2_changed_transaction_conflicts(changed: dict[str, str]) -> None
     assert partner.called_ids == ["t1", "t2"]
 
 
-async def test_p2_concurrent_jobs_file_a_shared_transaction_once() -> None:
-    """P2: the ledger check and the filing are exclusive per transaction."""
+async def test_concurrent_jobs_file_a_shared_transaction_once() -> None:
+    """The ledger check and the filing are exclusive per transaction."""
     gate = asyncio.Event()
     partner = FakePartner(default=block(gate))
     async with running(partner) as service:
@@ -211,8 +211,8 @@ async def test_p2_concurrent_jobs_file_a_shared_transaction_once() -> None:
     assert sorted(item.attempts for item in items) == [0, 0, 0, 1]
 
 
-async def test_p2_failed_transaction_can_be_submitted_again() -> None:
-    """P2: failures are not in the ledger, so a new submission files, even with a new amount."""
+async def test_failed_transaction_can_be_submitted_again() -> None:
+    """Failures are not in the ledger, so a new submission files, even with a new amount."""
     ledger = InMemoryFilingLedger()
     partner = FakePartner()
     partner.script("t1", reject())
@@ -229,8 +229,8 @@ async def test_p2_failed_transaction_can_be_submitted_again() -> None:
     assert filed.receipt.partner_reference == job.transactions.items[0].partner_reference
 
 
-async def test_p2_lost_response_does_not_file_twice() -> None:
-    """P2: the retry repeats the filing key, so the partner returns the original receipt."""
+async def test_lost_response_does_not_file_twice() -> None:
+    """The retry repeats the filing key, so the partner returns the original receipt."""
     partner = FakePartner()
     partner.script("t1", lose_response())
     async with running(partner) as service:
@@ -241,8 +241,8 @@ async def test_p2_lost_response_does_not_file_twice() -> None:
     assert len(partner.filings) == 1
 
 
-async def test_p2_ledger_is_written_before_the_outcome() -> None:
-    """P2: as long as the ledger has not confirmed, the transaction is not reported as filed."""
+async def test_ledger_is_written_before_the_outcome() -> None:
+    """As long as the ledger has not confirmed, the transaction is not reported as filed."""
     ledger = ScriptedLedger(InMemoryFilingLedger(), record_gate=asyncio.Event())
     assert ledger.record_gate is not None
     async with running(FakePartner(), settings(), ledger=ledger) as service:
